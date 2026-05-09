@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>X Archive Viewer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap');
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#08090d;--surf:#0f1118;--surf2:#151822;--border:#1a1f2e;
+  --acc:#4a9eff;--acc2:#7dd3fc;--muted:#374151;--text:#dde4f0;--sub:#5a6a82;
+  --like:#f472b6;--rt:#34d399;--r:12px;
+  --topH:52px;--botH:58px;
+}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100dvh}
+
+/* ── Layout ── */
+.app{display:flex;min-height:100dvh}
+.sidebar{display:none;width:210px;flex-shrink:0;background:var(--surf);
+  border-right:1px solid var(--border);position:sticky;top:0;height:100dvh;
+  overflow-y:auto;flex-direction:column}
+@media(min-width:680px){.sidebar{display:flex}}
+.sb-logo{padding:20px 16px 14px;display:flex;align-items:center;gap:9px;
+  color:var(--acc);font-family:'Instrument Serif',serif;font-size:1rem;
+  border-bottom:1px solid var(--border)}
+.sb-logo span{color:var(--text);line-height:1.2}
+.sb-section{padding:14px 16px 4px;font-size:.6rem;text-transform:uppercase;
+  letter-spacing:.12em;color:var(--muted)}
+.nav-item{display:flex;align-items:center;gap:9px;padding:11px 16px;cursor:pointer;
+  font-size:.82rem;font-weight:500;color:var(--sub);border-left:2px solid transparent;
+  transition:all .12s;-webkit-tap-highlight-color:transparent}
+.nav-item:hover{color:var(--text);background:rgba(74,158,255,.04)}
+.nav-item.active{color:var(--acc);border-left-color:var(--acc);background:rgba(74,158,255,.07)}
+.nav-item svg{width:18px;height:18px;flex-shrink:0}
+.nav-count{margin-left:auto;background:var(--border);color:var(--sub);
+  font-size:.66rem;padding:2px 7px;border-radius:20px}
+.sb-foot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--border)}
+
+/* ── Topbar ── */
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--topH);
+  background:var(--surf);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;z-index:40;padding-top:env(safe-area-inset-top,0)}
+@media(min-width:680px){.topbar{display:none}}
+.tb-logo{display:flex;align-items:center;gap:8px;color:var(--acc);
+  font-family:'Instrument Serif',serif;font-size:1rem}
+.tb-logo span{color:var(--text)}
+.icon-btn{background:none;border:none;color:var(--sub);cursor:pointer;
+  padding:7px;border-radius:8px;display:flex;align-items:center;
+  -webkit-tap-highlight-color:transparent}
+.icon-btn:active{background:var(--surf2)}
+
+/* ── Drawer ── */
+.drawer-mask{display:none;position:fixed;inset:0;z-index:50;
+  background:rgba(0,0,0,.65);backdrop-filter:blur(3px)}
+.drawer-mask.open{display:block}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:240px;
+  background:var(--surf);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;
+  transform:translateX(-100%);transition:transform .22s cubic-bezier(.4,0,.2,1)}
+.drawer-mask.open .drawer{transform:translateX(0)}
+.dr-logo{padding:20px 16px 14px;display:flex;align-items:center;gap:8px;
+  color:var(--acc);font-family:'Instrument Serif',serif;font-size:1rem;
+  border-bottom:1px solid var(--border)}
+.dr-logo span{color:var(--text)}
+
+/* ── Bottom nav ── */
+.bottom-nav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:40;
+  background:var(--surf);border-top:1px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom,0)}
+@media(min-width:680px){.bottom-nav{display:none}}
+.bn-item{flex:1;display:flex;flex-direction:column;align-items:center;
+  padding:9px 2px 6px;gap:3px;cursor:pointer;color:var(--sub);
+  font-size:.58rem;font-weight:500;transition:color .12s;
+  -webkit-tap-highlight-color:transparent}
+.bn-item.active{color:var(--acc)}
+.bn-item svg{width:20px;height:20px}
+
+/* ── Main ── */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;
+  padding-top:calc(var(--topH) + env(safe-area-inset-top,0));
+  padding-bottom:calc(var(--botH) + env(safe-area-inset-bottom,0))}
+@media(min-width:680px){.main{padding-top:0;padding-bottom:0}}
+
+/* ── Upload ── */
+.upload-screen{flex:1;display:flex;align-items:center;justify-content:center;
+  padding:24px;min-height:60dvh}
+.upload-card{background:var(--surf);border:1px solid var(--border);
+  border-radius:20px;padding:36px 24px;text-align:center;width:100%;max-width:440px}
+.upload-card h2{font-family:'Instrument Serif',serif;font-size:1.55rem;
+  line-height:1.2;margin-bottom:10px}
+.upload-card p{color:var(--sub);font-size:.84rem;line-height:1.65;margin-bottom:24px}
+.upload-btn{display:flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--acc);color:#fff;padding:14px 28px;border-radius:50px;
+  font-size:.88rem;font-weight:600;cursor:pointer;border:none;width:100%;
+  -webkit-tap-highlight-color:transparent;font-family:'DM Sans',sans-serif}
+.upload-btn:active{opacity:.82}
+.upload-note{margin-top:12px;font-size:.72rem;color:var(--muted)}
+.prog-wrap{margin-top:20px}
+.prog-bg{height:4px;background:var(--border);border-radius:4px;overflow:hidden}
+.prog-bar{height:100%;background:var(--acc);border-radius:4px;transition:width .3s}
+.prog-lbl{font-size:.73rem;color:var(--sub);margin-top:7px}
+
+/* ── Content header ── */
+.c-header{padding:14px 14px 12px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;
+  position:sticky;top:calc(var(--topH) + env(safe-area-inset-top,0));
+  background:var(--bg);z-index:20}
+@media(min-width:680px){.c-header{top:0;padding:16px 20px 14px}}
+.c-header h1{font-family:'Instrument Serif',serif;font-size:1.1rem}
+.badge{font-size:.68rem;color:var(--sub);background:var(--surf);
+  border:1px solid var(--border);padding:3px 9px;border-radius:20px}
+
+/* ── Search ── */
+.search-wrap{padding:10px 14px;border-bottom:1px solid var(--border)}
+@media(min-width:680px){.search-wrap{padding:10px 20px}}
+.search-inner{position:relative}
+.search-inner svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  color:var(--muted);pointer-events:none;width:15px;height:15px}
+.search-input{width:100%;background:var(--surf);border:1px solid var(--border);
+  border-radius:50px;padding:10px 14px 10px 36px;font-size:.87rem;
+  color:var(--text);font-family:'DM Sans',sans-serif;outline:none;
+  -webkit-appearance:none;transition:border-color .15s}
+.search-input:focus{border-color:var(--acc)}
+.search-input::placeholder{color:var(--muted)}
+
+/* ── Profile ── */
+.profile-card{margin:12px;background:var(--surf);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+@media(min-width:680px){.profile-card{margin:18px}}
+.p-banner{height:90px;background:linear-gradient(135deg,#111829,#0d1323 60%,#090f1a);position:relative}
+.p-banner::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 25% 70%,rgba(74,158,255,.15) 0%,transparent 65%)}
+.p-avatar{width:64px;height:64px;border-radius:50%;border:3px solid var(--bg);
+  margin:-32px 0 0 16px;position:relative;z-index:1;overflow:hidden;
+  background:var(--border);display:flex;align-items:center;justify-content:center;
+  font-family:'Instrument Serif',serif;font-size:1.4rem;color:var(--acc)}
+.p-avatar img{width:100%;height:100%;object-fit:cover}
+.p-body{padding:10px 16px 20px}
+.p-name{font-family:'Instrument Serif',serif;font-size:1.2rem}
+.p-handle{color:var(--sub);font-size:.78rem;margin-bottom:9px}
+.p-bio{font-size:.83rem;line-height:1.65;margin-bottom:14px}
+.p-stats{display:flex;gap:16px;flex-wrap:wrap}
+.p-stat .v{font-weight:600;font-size:.95rem}
+.p-stat .l{font-size:.68rem;color:var(--sub)}
+.p-info{margin-top:12px;font-size:.74rem;color:var(--sub);line-height:1.8}
+
+/* ── Tweets ── */
+.tweet-list{padding:10px 10px 24px}
+@media(min-width:680px){.tweet-list{padding:14px 18px 32px}}
+.tweet-card{background:var(--surf);border:1px solid var(--border);
+  border-radius:var(--r);padding:13px 14px;margin-bottom:9px}
+.tweet-meta{display:flex;align-items:center;gap:6px;margin-bottom:9px;flex-wrap:wrap}
+.t-date{font-size:.7rem;color:var(--sub)}
+.t-lang{font-size:.6rem;background:var(--border);color:var(--muted);padding:2px 6px;border-radius:10px}
+.t-reply{font-size:.6rem;color:var(--acc);background:rgba(74,158,255,.1);padding:2px 7px;border-radius:10px}
+.tweet-text{font-size:.86rem;line-height:1.7;margin-bottom:11px;white-space:pre-wrap;word-break:break-word}
+.tweet-text a{color:var(--acc);text-decoration:none}
+.tweet-text .mention{color:var(--acc)}
+.tweet-text .hashtag{color:var(--acc2)}
+.tweet-text .tco{color:var(--muted);font-size:.8em}
+.tweet-stats{display:flex;gap:14px;align-items:center}
+.t-stat{display:flex;align-items:center;gap:4px;font-size:.74rem;color:var(--sub)}
+.t-stat.lk{color:var(--like)}
+.t-stat.rt{color:var(--rt)}
+.t-stat svg{width:14px;height:14px}
+.t-ext{margin-left:auto;font-size:.68rem;color:var(--muted);text-decoration:none}
+
+/* ── Media grid ── */
+.m-grid{display:grid;gap:4px;margin-bottom:11px;border-radius:9px;overflow:hidden}
+.m-grid.n1{grid-template-columns:1fr}
+.m-grid.n2{grid-template-columns:1fr 1fr}
+.m-grid.n3{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}
+.m-grid.n3 .m-thumb:first-child{grid-row:span 2}
+.m-grid.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.m-thumb{position:relative;overflow:hidden;cursor:pointer;background:var(--surf2);aspect-ratio:1;-webkit-tap-highlight-color:transparent}
+.m-grid.n1 .m-thumb{aspect-ratio:16/9;max-height:280px}
+.m-grid.n3 .m-thumb:first-child{aspect-ratio:auto}
+.m-thumb img,.m-thumb video{width:100%;height:100%;object-fit:cover;display:block}
+.m-thumb:active{opacity:.8}
+.m-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+.m-vbadge{position:absolute;bottom:5px;left:5px;background:rgba(0,0,0,.7);color:#fff;
+  border-radius:6px;padding:3px 7px;font-size:.64rem;display:flex;align-items:center;gap:3px}
+.m-vbadge svg{width:12px;height:12px}
+
+/* ── Lightbox ── */
+.lb{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.96);
+  display:flex;align-items:center;justify-content:center}
+.lb-top{position:absolute;top:0;left:0;right:0;
+  padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top,0));
+  display:flex;justify-content:flex-end;z-index:2}
+.lb-close-btn{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.1);
+  border:none;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  -webkit-tap-highlight-color:transparent}
+.lb-close-btn:active{background:rgba(255,255,255,.2)}
+.lb-img{max-width:100vw;max-height:100dvh;object-fit:contain;
+  padding:54px 0 calc(40px + env(safe-area-inset-bottom,0));display:block}
+.lb-video{max-width:100vw;max-height:100dvh;outline:none;display:block}
+.lb-nav-btn{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;
+  border-radius:50%;background:rgba(255,255,255,.12);border:none;color:#fff;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;z-index:2}
+.lb-nav-btn:active{background:rgba(255,255,255,.22)}
+.lb-prev{left:8px}
+.lb-next{right:8px}
+.lb-count{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom,0));
+  color:rgba(255,255,255,.4);font-size:.75rem;z-index:2}
+
+/* ── Media tab ── */
+.media-tab-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px}
+@media(min-width:480px){.media-tab-grid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:680px){.media-tab-grid{grid-template-columns:repeat(5,1fr);gap:4px;padding:14px 18px 32px}}
+.mt-thumb{aspect-ratio:1;overflow:hidden;cursor:pointer;background:var(--surf2);
+  position:relative;-webkit-tap-highlight-color:transparent}
+@media(min-width:680px){.mt-thumb{border-radius:7px}}
+.mt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.mt-thumb:active{opacity:.75}
+.mt-vbadge{position:absolute;bottom:4px;right:4px;background:rgba(0,0,0,.7);
+  border-radius:4px;padding:2px 5px;color:#fff;font-size:.58rem;display:flex;align-items:center;gap:2px}
+.mt-vbadge svg{width:10px;height:10px}
+
+/* ── Likes ── */
+.like-card{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);
+  padding:12px 14px;margin-bottom:8px;display:flex;align-items:flex-start;gap:10px;font-size:.81rem}
+.like-icon{color:var(--like);flex-shrink:0;margin-top:1px}
+.like-icon svg{width:16px;height:16px}
+.like-id{color:var(--sub);font-size:.7rem;font-family:monospace;margin-bottom:3px}
+.like-text{font-size:.82rem;margin-top:3px;color:var(--text)}
+.like-link{color:var(--acc);font-size:.74rem;text-decoration:none;word-break:break-all}
+
+/* ── Follow grid ── */
+.follow-grid{padding:10px 10px 24px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+@media(min-width:680px){.follow-grid{padding:14px 18px 32px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
+.follow-card{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);padding:11px 13px;font-size:.78rem}
+.fc-handle{color:var(--acc);font-weight:500;margin-bottom:3px;word-break:break-all}
+.fc-id{color:var(--sub);font-size:.68rem}
+
+/* ── DM ── */
+.dm-list{padding:10px 10px 24px}
+@media(min-width:680px){.dm-list{padding:14px 18px 32px}}
+.dm-conv{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);margin-bottom:9px;overflow:hidden}
+.dm-head{padding:12px 14px;cursor:pointer;display:flex;justify-content:space-between;
+  align-items:center;font-size:.81rem;font-weight:500;transition:background .12s;
+  -webkit-tap-highlight-color:transparent}
+.dm-head:active{background:rgba(255,255,255,.02)}
+.dm-sub{color:var(--sub);font-size:.7rem;margin-top:3px}
+.dm-chevron{color:var(--muted);font-size:.78rem}
+.dm-msgs{border-top:1px solid var(--border);padding:13px;display:flex;flex-direction:column;gap:8px}
+.dm-msg{max-width:82%}
+.dm-msg.me{align-self:flex-end}
+.dm-msg.them{align-self:flex-start}
+.dm-bub{padding:8px 12px;border-radius:15px;font-size:.82rem;line-height:1.55;word-break:break-word}
+.dm-msg.me .dm-bub{background:var(--acc);color:#fff;border-radius:15px 15px 3px 15px}
+.dm-msg.them .dm-bub{background:var(--surf2);color:var(--text);border-radius:15px 15px 15px 3px}
+.dm-meta{font-size:.64rem;color:var(--muted);margin-top:3px}
+.dm-msg.me .dm-meta{text-align:right}
+
+/* ── Guide ── */
+.guide-wrap{padding:12px 12px 32px;display:flex;flex-direction:column;gap:12px}
+@media(min-width:680px){.guide-wrap{padding:18px 20px 40px;max-width:640px}}
+.guide-alert{display:flex;gap:12px;align-items:flex-start;
+  background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);
+  border-radius:var(--r);padding:14px 16px}
+.guide-alert-icon{font-size:1.2rem;flex-shrink:0;margin-top:1px}
+.guide-alert-title{font-weight:600;font-size:.88rem;margin-bottom:5px;color:#fbbf24}
+.guide-alert-body{font-size:.8rem;color:var(--sub);line-height:1.65}
+.guide-section-title{font-size:.78rem;font-weight:600;color:var(--acc2);
+  text-transform:uppercase;letter-spacing:.06em;padding:4px 0}
+.guide-card{background:var(--surf);border:1px solid var(--border);border-radius:var(--r);padding:16px 18px}
+.guide-card-dim{background:var(--surf2)}
+.guide-step-title{font-weight:600;font-size:.9rem;margin-bottom:12px}
+.guide-steps{list-style:none;display:flex;flex-direction:column;gap:9px;counter-reset:step}
+.guide-steps li{counter-increment:step;display:flex;gap:10px;align-items:flex-start;
+  font-size:.84rem;line-height:1.55;color:var(--text)}
+.guide-steps li::before{content:counter(step);min-width:22px;height:22px;border-radius:50%;
+  background:var(--acc);color:#fff;font-size:.68rem;font-weight:700;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+.guide-bullets{list-style:none;display:flex;flex-direction:column;gap:8px}
+.guide-bullets li{display:flex;gap:8px;align-items:flex-start;font-size:.83rem;line-height:1.55;color:var(--sub)}
+.guide-bullets li::before{content:"•";color:var(--acc);font-size:1rem;flex-shrink:0}
+.guide-card code{background:var(--border);color:var(--acc2);padding:2px 7px;
+  border-radius:5px;font-size:.8rem;font-family:monospace;word-break:break-all}
+.guide-card strong{color:var(--text)}
+.guide-note{margin-top:12px;padding:10px 12px;background:rgba(74,158,255,.07);
+  border-radius:8px;font-size:.78rem;color:var(--sub);line-height:1.6}
+.guide-steps-label{font-size:.78rem;color:var(--sub);margin:10px 0 6px}
+.guide-success{background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.25);
+  border-radius:var(--r);padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.guide-success-icon{font-size:1.2rem;flex-shrink:0}
+.guide-success-title{font-weight:600;font-size:.88rem;color:var(--rt);margin-bottom:5px}
+.guide-success-body{font-size:.8rem;color:var(--sub);line-height:1.65}
+
+/* ── Misc ── */
+.empty{padding:48px 16px;text-align:center;color:var(--muted);font-size:.86rem}
+.loading-row{display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:var(--sub)}
+.spinner{width:17px;height:17px;border:2px solid var(--border);border-top-color:var(--acc);
+  border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.file-label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.76rem;color:var(--sub)}
+.file-label svg{width:16px;height:16px}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+a{-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+
+<!-- Lightbox -->
+<div class="lb" id="lb" style="display:none" onclick="lbClose()">
+  <div class="lb-top"><button class="lb-close-btn" onclick="lbClose()">✕</button></div>
+  <div id="lb-content" onclick="event.stopPropagation()" style="display:flex;align-items:center;justify-content:center;width:100%;height:100%"></div>
+  <button class="lb-nav-btn lb-prev" id="lb-prev" onclick="event.stopPropagation();lbMove(-1)">‹</button>
+  <button class="lb-nav-btn lb-next" id="lb-next" onclick="event.stopPropagation();lbMove(1)">›</button>
+  <div class="lb-count" id="lb-count"></div>
+</div>
+
+<!-- Drawer -->
+<div class="drawer-mask" id="drawer-mask" onclick="closeDrawer()">
+  <div class="drawer" onclick="event.stopPropagation()">
+    <div class="dr-logo">${svgX()}<span>Archive<br>Viewer</span></div>
+    <div class="sb-section">ナビゲーション</div>
+    <div id="drawer-nav"></div>
+    <div style="margin-top:auto;padding:12px 14px;border-top:1px solid var(--border)">
+      <label class="file-label">${svgUpload()}<span>別のアーカイブを開く</span>
+        <input type="file" accept=".zip" style="display:none" onchange="loadFile(this)">
+      </label>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-logo">${svgX()}<span>Archive<br>Viewer</span></div>
+    <div class="sb-section">ナビゲーション</div>
+    <div id="sidebar-nav"></div>
+    <div class="sb-foot">
+      <label class="file-label">${svgUpload()}<span>別のアーカイブを開く</span>
+        <input type="file" accept=".zip" style="display:none" onchange="loadFile(this)">
+      </label>
+    </div>
+  </aside>
+
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="tb-logo">${svgX()}<span>Archive Viewer</span></div>
+    <button class="icon-btn" id="menu-btn" style="display:none" onclick="openDrawer()">${svgMenu()}</button>
+  </div>
+
+  <!-- Main -->
+  <main class="main" id="main">
+    <!-- Upload -->
+    <div class="upload-screen" id="upload-screen">
+      <div class="upload-card">
+        <div style="color:var(--acc);margin-bottom:16px">${svgUpload(28)}</div>
+        <h2>X / Twitter<br>アーカイブビューワー</h2>
+        <p style="margin-top:10px">Twitterからエクスポートした ZIP を読み込むと、ツイート・画像・DM・フォロワーをブラウザ内で閲覧できます。<br><strong style="color:var(--rt)">ローカルHTMLとして開くと画像も表示されます。</strong></p>
+        <label class="upload-btn">
+          ${svgUpload(18)}<span>ZIPファイルを選択</span>
+          <input type="file" accept=".zip" style="display:none" onchange="loadFile(this)">
+        </label>
+        <div class="upload-note">データはデバイス内のみで処理されます</div>
+        <div style="margin-top:16px;padding:12px 14px;background:rgba(74,158,255,.07);border-radius:10px;font-size:.76rem;color:var(--sub);line-height:1.7;text-align:left">
+          💡 <strong style="color:var(--text)">画像を見るには：</strong><br>
+          このHTMLファイルをiPhoneに保存 → ZIPを「ファイル」アプリで解凍 → Safariで開く
+          <br><span style="color:var(--acc);cursor:pointer" onclick="goTab('guide')">詳しい手順 →</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div class="upload-screen" id="loading-screen" style="display:none">
+      <div class="upload-card">
+        <div class="loading-row" style="padding:0 0 16px"><div class="spinner"></div>解析中…</div>
+        <div class="prog-wrap">
+          <div class="prog-bg"><div class="prog-bar" id="prog-bar" style="width:5%"></div></div>
+          <div class="prog-lbl" id="prog-lbl">読み込み中…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div id="content" style="display:none"></div>
+  </main>
+
+  <!-- Bottom nav -->
+  <nav class="bottom-nav" id="bottom-nav" style="display:none">
+    <div class="bn-item" data-tab="profile" onclick="goTab('profile')">${svgUser()}<span>プロフ</span></div>
+    <div class="bn-item" data-tab="tweets" onclick="goTab('tweets')">${svgTweet()}<span>ツイート</span></div>
+    <div class="bn-item" data-tab="media" onclick="goTab('media')">${svgPhoto()}<span>メディア</span></div>
+    <div class="bn-item" data-tab="likes" onclick="goTab('likes')">${svgHeart()}<span>いいね</span></div>
+    <div class="bn-item" data-tab="dms" onclick="goTab('dms')">${svgDM()}<span>DM</span></div>
+  </nav>
+</div>
+
+<script>
+// ── SVG helpers (template literal trick: generate in JS, not HTML) ──────────
+function svgX(s=18){return`<svg viewBox="0 0 24 24" fill="currentColor" width="${s}" height="${s}"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.74l7.73-8.835L1.254 2.25H8.08l4.259 5.63L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77z"/></svg>`}
+function svgTweet(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`}
+function svgHeart(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`}
+function svgDM(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>`}
+function svgUser(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`}
+function svgFollow(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`}
+function svgUpload(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>`}
+function svgSearch(s=15){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`}
+function svgPhoto(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`}
+function svgMenu(s=22){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="${s}" height="${s}"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`}
+function svgVideo(s=12){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>`}
+function svgRT(s=14){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`}
+function svgInfo(s=18){return`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="${s}" height="${s}"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`}
+function svgPlay(){return`<svg viewBox="0 0 48 48" width="44" height="44"><circle cx="24" cy="24" r="24" fill="rgba(0,0,0,0.5)"/><polygon points="20,14 38,24 20,34" fill="white"/></svg>`}
+
+// ── State ──────────────────────────────────────────────────────────────────
+let STATE = null;
+let currentTab = 'profile';
+let lbItems = [], lbIdx = 0;
+let openDMId = null;
+let searchQuery = '';
+
+const TABS = [
+  {id:'profile',   label:'プロフィール', short:'プロフ',   icon:svgUser},
+  {id:'tweets',    label:'ツイート',     short:'ツイート', icon:svgTweet},
+  {id:'media',     label:'メディア',     short:'メディア', icon:svgPhoto},
+  {id:'likes',     label:'いいね',       short:'いいね',   icon:svgHeart},
+  {id:'followers', label:'フォロワー',   short:'フォロワー',icon:svgFollow},
+  {id:'dms',       label:'DM',           short:'DM',       icon:svgDM},
+  {id:'guide',     label:'画像の見方',   short:'ガイド',   icon:svgInfo},
+];
+const BOT_TABS = TABS.filter(t => t.id !== 'followers');
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function parseJS(text) {
+  const m = text.match(/=\s*(\[[\s\S]*\])\s*;?\s*$/);
+  if (m) try { return JSON.parse(m[1]); } catch {}
+  const m2 = text.match(/=\s*(\{[\s\S]*\})\s*;?\s*$/);
+  if (m2) try { return JSON.parse(m2[1]); } catch {}
+  return null;
+}
+function fmtDate(str) {
+  if (!str) return '';
+  const d = new Date(str);
+  if (isNaN(d)) return str;
+  return d.toLocaleDateString('ja-JP', {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function linkify(text) {
+  if (!text) return '';
+  return esc(text)
+    .replace(/https?:\/\/t\.co\/\S+/g, m => `<span class="tco">${m}</span>`)
+    .replace(/https?:\/\/(?!t\.co)\S+/g, m => `<a href="${m}" target="_blank" rel="noopener">${m}</a>`)
+    .replace(/@(\w+)/g, '<span class="mention">@$1</span>')
+    .replace(/#(\w+)/g, '<span class="hashtag">#$1</span>');
+}
+function setProgress(pct, label) {
+  document.getElementById('prog-bar').style.width = pct + '%';
+  document.getElementById('prog-lbl').textContent = label;
+}
+
+// ── JSZip loader ───────────────────────────────────────────────────────────
+function loadJSZip() {
+  return new Promise((res, rej) => {
+    if (window.JSZip) { res(window.JSZip); return; }
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = () => res(window.JSZip);
+    s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+
+// ── Load ZIP ───────────────────────────────────────────────────────────────
+async function loadFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  input.value = '';
+  document.getElementById('upload-screen').style.display = 'none';
+  document.getElementById('loading-screen').style.display = 'flex';
+  setProgress(5, 'ZIPを読み込み中…');
+  try {
+    const JSZip = await loadJSZip();
+    const zip = await JSZip.loadAsync(file);
+    const files = Object.keys(zip.files);
+
+    async function read(pat) {
+      const k = files.filter(f => pat.test(f) && !zip.files[f].dir);
+      if (!k.length) return null;
+      return parseJS(await zip.files[k[0]].async('string'));
+    }
+
+    // ── Media blobs ──
+    setProgress(12, 'メディアファイルを展開中…');
+    const mediaMap = {};
+    const mediaKeys = files.filter(f => /\/(tweet_media|tweets_media|profile_media)\//.test(f) && !zip.files[f].dir);
+    for (let i = 0; i < mediaKeys.length; i++) {
+      const fname = mediaKeys[i].split('/').pop();
+      try {
+        const blob = await zip.files[mediaKeys[i]].async('blob');
+        mediaMap[fname] = URL.createObjectURL(blob);
+      } catch {}
+      if (i % 8 === 0) setProgress(12 + Math.round(i / Math.max(mediaKeys.length,1) * 28), `メディア読込中… (${i+1}/${mediaKeys.length})`);
+    }
+
+    setProgress(42, 'アカウント情報を解析中…');
+    const accRaw     = await read(/\/data\/account\.js$/);
+    const profileRaw = await read(/\/data\/profile\.js$/);
+    setProgress(54, 'ツイートを解析中…');
+    const tweetsRaw  = await read(/\/data\/tweets\.js$/);
+    setProgress(66, 'いいねを解析中…');
+    const likesRaw   = await read(/\/data\/like\.js$/);
+    setProgress(74, 'フォロワーを解析中…');
+    const followerRaw = await read(/\/data\/follower\.js$/);
+    const followingRaw= await read(/\/data\/following\.js$/);
+    setProgress(82, 'DMを解析中…');
+    const dmRaw = await read(/\/data\/direct-messages\.js$/);
+    setProgress(91, 'データを整理中…');
+
+    const account = accRaw?.[0]?.account ?? {};
+    const profile  = profileRaw?.[0]?.profile ?? {};
+    const myId     = account.accountId ?? '';
+
+    const tweets = (tweetsRaw ?? []).map(t => t.tweet ?? t)
+      .sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+
+    // Enrich media
+    tweets.forEach(t => {
+      const ext = t.extended_entities ?? t.entities;
+      if (!ext?.media) return;
+      const tid = t.id_str ?? t.id ?? '';
+      ext.media.forEach(m => {
+        const cands = Object.keys(mediaMap)
+          .filter(k => k.startsWith(tid + '-'))
+          .map(k => ({url: mediaMap[k], fromZip:true, type:/\.(mp4|mov|webm)/i.test(k)?'video':'photo'}));
+        if (cands.length) m._zip = cands;
+        m._ext = m.media_url_https ?? m.media_url ?? '';
+        if (m.type === 'video' || m.type === 'animated_gif') {
+          m._poster = cands.find(c=>c.type==='photo')?.url ?? m._ext;
+        }
+      });
+    });
+
+    const allMedia = [];
+    tweets.forEach(t => {
+      const ext = t.extended_entities ?? t.entities;
+      if (!ext?.media) return;
+      ext.media.forEach(m => {
+        const isVid = m.type==='video'||m.type==='animated_gif';
+        if (m._zip?.length) m._zip.forEach(z => allMedia.push({...z, poster:m._poster}));
+        else if (m._ext) allMedia.push({url:m._ext, fromZip:false, type:isVid?'video':'photo', poster:m._poster});
+      });
+    });
+
+    const likes     = (likesRaw ?? []).map(l => l.like ?? l);
+    const followers = (followerRaw ?? []).map(f => f.follower ?? f);
+    const following = (followingRaw ?? []).map(f => f.following ?? f);
+    const dmConvs = {};
+    (dmRaw ?? []).forEach(conv => {
+      const c = conv.dmConversation ?? conv;
+      const id = c.conversationId ?? 'unknown';
+      dmConvs[id] = (c.messages ?? [])
+        .map(m => { const msg = m.messageCreate ?? m; return {id:msg.id,senderId:msg.senderId,text:msg.text??'',createdAt:msg.createdAt}; })
+        .sort((a,b) => new Date(a.createdAt)-new Date(b.createdAt));
+    });
+
+    setProgress(100, '完了！');
+    STATE = {account, profile, tweets, likes, followers, following, dmConvs, allMedia, myId, mediaMap};
+    setTimeout(() => {
+      document.getElementById('loading-screen').style.display = 'none';
+      document.getElementById('bottom-nav').style.display = 'flex';
+      document.getElementById('menu-btn').style.display = '';
+      renderNav();
+      goTab('profile');
+    }, 300);
+  } catch(e) {
+    console.error(e);
+    alert('ZIPの読み込みに失敗しました:\n' + e.message);
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('upload-screen').style.display = 'flex';
+  }
+}
+
+// ── Nav ────────────────────────────────────────────────────────────────────
+function renderNav() {
+  const counts = {
+    profile:null, tweets:STATE.tweets.length, media:STATE.allMedia.length,
+    likes:STATE.likes.length, followers:STATE.followers.length,
+    following:STATE.following.length, dms:Object.keys(STATE.dmConvs).length,
+    guide:null,
+  };
+  const html = TABS.map(t => `
+    <div class="nav-item${currentTab===t.id?' active':''}" onclick="goTab('${t.id}');closeDrawer()">
+      ${t.icon()} ${t.label}
+      ${counts[t.id]!=null?`<span class="nav-count">${counts[t.id].toLocaleString()}</span>`:''}
+    </div>`).join('');
+  document.getElementById('sidebar-nav').innerHTML = html;
+  document.getElementById('drawer-nav').innerHTML = html;
+  // bottom nav
+  const bnItems = document.querySelectorAll('.bn-item');
+  bnItems.forEach(el => {
+    const tab = el.dataset.tab;
+    el.classList.toggle('active', tab === currentTab);
+  });
+}
+
+function goTab(id) {
+  currentTab = id;
+  searchQuery = '';
+  openDMId = null;
+  renderNav();
+  renderContent();
+}
+
+// ── Drawer ─────────────────────────────────────────────────────────────────
+function openDrawer()  { document.getElementById('drawer-mask').classList.add('open'); }
+function closeDrawer() { document.getElementById('drawer-mask').classList.remove('open'); }
+
+// ── Lightbox ───────────────────────────────────────────────────────────────
+function lbOpen(items, idx) {
+  lbItems = items; lbIdx = idx;
+  document.getElementById('lb').style.display = 'flex';
+  lbRender();
+  document.addEventListener('keydown', lbKey);
+}
+function lbClose() {
+  document.getElementById('lb').style.display = 'none';
+  document.removeEventListener('keydown', lbKey);
+  // stop video
+  const v = document.querySelector('#lb-content video');
+  if (v) v.pause();
+}
+function lbKey(e) {
+  if (e.key==='Escape') lbClose();
+  if (e.key==='ArrowLeft') lbMove(-1);
+  if (e.key==='ArrowRight') lbMove(1);
+}
+function lbMove(d) {
+  lbIdx = (lbIdx + d + lbItems.length) % lbItems.length;
+  lbRender();
+}
+function lbRender() {
+  const item = lbItems[lbIdx];
+  const isVid = item.type==='video' || /\.(mp4|mov|webm)/i.test(item.url||'');
+  const content = document.getElementById('lb-content');
+  if (isVid) {
+    content.innerHTML = `<video class="lb-video" src="${esc(item.url)}" controls autoplay playsinline></video>`;
+  } else {
+    content.innerHTML = `<img class="lb-img" src="${esc(item.url)}" alt="">`;
+  }
+  const multi = lbItems.length > 1;
+  document.getElementById('lb-prev').style.display = multi ? '' : 'none';
+  document.getElementById('lb-next').style.display = multi ? '' : 'none';
+  document.getElementById('lb-count').textContent = multi ? `${lbIdx+1} / ${lbItems.length}` : '';
+}
+
+// ── Render content ─────────────────────────────────────────────────────────
+function renderContent() {
+  const el = document.getElementById('content');
+  el.style.display = '';
+  el.innerHTML = '';
+
+  if (!STATE) return;
+
+  if (currentTab === 'profile') renderProfile(el);
+  else if (currentTab === 'tweets') renderTweets(el);
+  else if (currentTab === 'media') renderMedia(el);
+  else if (currentTab === 'likes') renderLikes(el);
+  else if (currentTab === 'followers') renderFollow(el, STATE.followers, 'フォロワー');
+  else if (currentTab === 'following') renderFollow(el, STATE.following, 'フォロー中');
+  else if (currentTab === 'dms') renderDMs(el);
+  else if (currentTab === 'guide') renderGuide(el);
+}
+
+// ── Profile ────────────────────────────────────────────────────────────────
+function renderProfile(el) {
+  const {account, profile, tweets, likes, followers, following, dmConvs} = STATE;
+  const initial = esc((account.accountDisplayName||'?')[0]?.toUpperCase());
+  el.innerHTML = `
+    <div class="c-header"><h1>プロフィール</h1></div>
+    <div class="profile-card">
+      <div class="p-banner"></div>
+      <div class="p-avatar">${initial}</div>
+      <div class="p-body">
+        <div class="p-name">${esc(account.accountDisplayName||'—')}</div>
+        <div class="p-handle">@${esc(account.username||'—')}</div>
+        ${profile.description?.bio ? `<div class="p-bio">${esc(profile.description.bio)}</div>` : ''}
+        <div class="p-stats">
+          ${[['ツイート',tweets.length],['いいね',likes.length],['フォロワー',followers.length],
+             ['フォロー中',following.length],['DM',Object.keys(dmConvs).length]].map(([l,v])=>`
+            <div class="p-stat"><div class="v">${v.toLocaleString()}</div><div class="l">${l}</div></div>`).join('')}
+        </div>
+        <div class="p-info">
+          ${account.createdAt?`<div>作成日: ${fmtDate(account.createdAt)}</div>`:''}
+          ${account.email?`<div>メール: ${esc(account.email)}</div>`:''}
+          ${profile.description?.location?`<div>場所: ${esc(profile.description.location)}</div>`:''}
+        </div>
+      </div>
+    </div>`;
+}
+
+// ── Get tweet media ────────────────────────────────────────────────────────
+function getTweetMedia(t) {
+  const ext = t.extended_entities ?? t.entities;
+  if (!ext?.media) return [];
+  const out = [];
+  ext.media.forEach(m => {
+    const isVid = m.type==='video'||m.type==='animated_gif';
+    if (m._zip?.length) m._zip.forEach(z => out.push({...z, poster:m._poster}));
+    else if (m._ext) out.push({url:m._ext, fromZip:false, type:isVid?'video':'photo', poster:m._poster});
+  });
+  return out;
+}
+
+// ── Tweets ─────────────────────────────────────────────────────────────────
+function renderTweets(el) {
+  el.innerHTML = `
+    <div class="c-header">
+      <h1>ツイート</h1>
+      <span class="badge" id="tweet-count">${STATE.tweets.length.toLocaleString()} 件</span>
+    </div>
+    <div class="search-wrap">
+      <div class="search-inner">${svgSearch()}
+        <input class="search-input" placeholder="ツイートを検索…" oninput="filterTweets(this.value)" value="${esc(searchQuery)}">
+      </div>
+    </div>
+    <div class="tweet-list" id="tweet-list"></div>`;
+  filterTweets(searchQuery);
+}
+function filterTweets(q) {
+  searchQuery = q;
+  const list = document.getElementById('tweet-list');
+  if (!list) return;
+  const filtered = q
+    ? STATE.tweets.filter(t => (t.full_text||'').toLowerCase().includes(q.toLowerCase()))
+    : STATE.tweets;
+  document.getElementById('tweet-count').textContent = filtered.length.toLocaleString() + ' 件';
+  if (!filtered.length) { list.innerHTML = '<div class="empty">該当するツイートがありません</div>'; return; }
+  list.innerHTML = filtered.map((t,ti) => {
+    const media = getTweetMedia(t);
+    const n = Math.min(media.length, 4);
+    const mediaHtml = n ? `<div class="m-grid n${n}">${media.slice(0,4).map((m,mi) => {
+      const isVid = m.type==='video';
+      const src = m.poster ?? m.url;
+      return `<div class="m-thumb" onclick="openMedia(${ti},${mi})">
+        <img src="${esc(src)}" loading="lazy" onerror="this.parentNode.style.background='var(--border)';this.style.display='none'">
+        ${isVid ? `<div class="m-play">${svgPlay()}</div><div class="m-vbadge">${svgVideo()}動画</div>` : ''}
+      </div>`;
+    }).join('')}</div>` : '';
+    return `<div class="tweet-card">
+      <div class="tweet-meta">
+        <span class="t-date">${fmtDate(t.created_at)}</span>
+        ${t.lang&&t.lang!=='und'?`<span class="t-lang">${esc(t.lang)}</span>`:''}
+        ${t.in_reply_to_screen_name?`<span class="t-reply">↩ @${esc(t.in_reply_to_screen_name)}</span>`:''}
+      </div>
+      ${mediaHtml}
+      <div class="tweet-text">${linkify(t.full_text)}</div>
+      <div class="tweet-stats">
+        <span class="t-stat lk">${svgHeart(14)} ${parseInt(t.favorite_count||0).toLocaleString()}</span>
+        <span class="t-stat rt">${svgRT()} ${parseInt(t.retweet_count||0).toLocaleString()}</span>
+        ${t.id_str?`<a class="t-ext" href="https://x.com/i/web/status/${t.id_str}" target="_blank">Xで見る →</a>`:''}
+      </div>
+    </div>`;
+  }).join('');
+  // store for media open
+  window._filteredTweets = filtered;
+}
+
+function openMedia(tweetIdx, mediaIdx) {
+  const tweets = window._filteredTweets || STATE.tweets;
+  const t = tweets[tweetIdx];
+  if (!t) return;
+  const media = getTweetMedia(t);
+  lbOpen(media, mediaIdx);
+}
+
+// ── Media tab ──────────────────────────────────────────────────────────────
+function renderMedia(el) {
+  const all = STATE.allMedia;
+  el.innerHTML = `
+    <div class="c-header"><h1>メディア</h1><span class="badge">${all.length.toLocaleString()} 件</span></div>`;
+  if (!all.length) {
+    el.innerHTML += '<div class="empty">メディアが見つかりません<br><span style="font-size:.76rem;color:var(--muted)">tweet_media/フォルダが空の場合、ローカルで開くと外部URLから表示できます</span></div>';
+    return;
+  }
+  el.innerHTML += `<div class="media-tab-grid">${all.map((m,i) => {
+    const isVid = m.type==='video';
+    const src = m.poster ?? m.url;
+    return `<div class="mt-thumb" onclick="lbOpen(STATE.allMedia,${i})">
+      <img src="${esc(src)}" loading="lazy" onerror="this.parentNode.style.background='var(--border)';this.style.display='none'">
+      ${isVid?`<div class="mt-vbadge">${svgVideo(10)}</div>`:''}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+// ── Likes ──────────────────────────────────────────────────────────────────
+function renderLikes(el) {
+  const likes = STATE.likes;
+  el.innerHTML = `<div class="c-header"><h1>いいね</h1><span class="badge">${likes.length.toLocaleString()} 件</span></div>
+    <div class="tweet-list">
+    ${!likes.length ? '<div class="empty">いいねがありません</div>' :
+      likes.map(l => `<div class="like-card">
+        <span class="like-icon">${svgHeart(16)}</span>
+        <div>
+          <div class="like-id">Tweet ID: ${esc(l.tweetId??l.id??'—')}</div>
+          ${l.fullText?`<div class="like-text">${esc(l.fullText)}</div>`:''}
+          ${l.expandedUrl?`<a class="like-link" href="${esc(l.expandedUrl)}" target="_blank">${esc(l.expandedUrl)}</a>`:''}
+        </div>
+      </div>`).join('')}
+    </div>`;
+}
+
+// ── Follow ─────────────────────────────────────────────────────────────────
+function renderFollow(el, list, title) {
+  el.innerHTML = `
+    <div class="c-header"><h1>${title}</h1><span class="badge" id="follow-count">${list.length.toLocaleString()} 人</span></div>
+    <div class="search-wrap"><div class="search-inner">${svgSearch()}
+      <input class="search-input" placeholder="検索…" oninput="filterFollow(this.value)" value="${esc(searchQuery)}">
+    </div></div>
+    <div class="follow-grid" id="follow-grid"></div>`;
+  window._followList = list;
+  filterFollow(searchQuery);
+}
+function filterFollow(q) {
+  searchQuery = q;
+  const list = window._followList || [];
+  const filtered = q ? list.filter(f => JSON.stringify(f).toLowerCase().includes(q.toLowerCase())) : list;
+  const grid = document.getElementById('follow-grid');
+  if (!grid) return;
+  document.getElementById('follow-count').textContent = filtered.length.toLocaleString() + ' 人';
+  if (!filtered.length) { grid.innerHTML = '<div class="empty" style="grid-column:1/-1">該当なし</div>'; return; }
+  grid.innerHTML = filtered.map(f => {
+    const link = f.userLink ?? '';
+    const handle = link.replace(/https?:\/\/(twitter|x)\.com\//,'') || f.accountId || '—';
+    return `<div class="follow-card">
+      <div class="fc-handle">@${esc(handle)}</div>
+      ${f.accountId?`<div class="fc-id">ID: ${esc(f.accountId)}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+// ── DMs ────────────────────────────────────────────────────────────────────
+function renderDMs(el) {
+  const convs = STATE.dmConvs;
+  const ids = Object.keys(convs);
+  el.innerHTML = `<div class="c-header"><h1>DM</h1><span class="badge">${ids.length.toLocaleString()} 会話</span></div>
+    <div class="dm-list" id="dm-list">
+    ${!ids.length ? '<div class="empty">DMがありません</div>' :
+      ids.map(id => {
+        const msgs = convs[id];
+        const last = msgs[msgs.length-1];
+        return `<div class="dm-conv" id="dmconv-${esc(id)}">
+          <div class="dm-head" onclick="toggleDM('${esc(id)}')">
+            <div>
+              <div style="font-size:.81rem;font-weight:500">${esc(id)}</div>
+              ${last?`<div class="dm-sub">${msgs.length} 件 · ${fmtDate(last.createdAt)}</div>`:''}
+            </div>
+            <span class="dm-chevron" id="dmchev-${esc(id)}">▼</span>
+          </div>
+          <div class="dm-msgs" id="dmmsgs-${esc(id)}" style="display:none">
+            ${msgs.map(m => {
+              const isMine = m.senderId === STATE.myId;
+              return `<div class="dm-msg ${isMine?'me':'them'}">
+                <div class="dm-bub">${linkify(m.text)}</div>
+                <div class="dm-meta">${fmtDate(m.createdAt)}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+function toggleDM(id) {
+  const msgs = document.getElementById('dmmsgs-' + id);
+  const chev = document.getElementById('dmchev-' + id);
+  if (!msgs) return;
+  const open = msgs.style.display === 'none';
+  msgs.style.display = open ? 'flex' : 'none';
+  chev.textContent = open ? '▲' : '▼';
+}
+
+// ── Guide ──────────────────────────────────────────────────────────────────
+function renderGuide(el) {
+  const hasLocalMedia = Object.keys(STATE?.mediaMap||{}).length > 0;
+  el.innerHTML = `
+    <div class="c-header"><h1>画像の見方</h1></div>
+    <div class="guide-wrap">
+
+      ${hasLocalMedia ? `
+      <div class="guide-success">
+        <div class="guide-success-icon">✅</div>
+        <div>
+          <div class="guide-success-title">ZIPにメディアファイルが含まれています</div>
+          <div class="guide-success-body">このビューワー上でも画像・動画が表示されます。ツイートタブとメディアタブをご確認ください。</div>
+        </div>
+      </div>` : `
+      <div class="guide-alert">
+        <div class="guide-alert-icon">⚠️</div>
+        <div>
+          <div class="guide-alert-title">このビューワーでは外部画像が表示されません</div>
+          <div class="guide-alert-body">ZIPにメディアファイルが含まれておらず、pbs.twimg.com等の外部URLからの画像読込がブロックされています。ローカルで開くと解決します。</div>
+        </div>
+      </div>`}
+
+      <div class="guide-section-title">✅ 解決策：このHTMLファイルをローカルで開く</div>
+
+      <div class="guide-card">
+        <div class="guide-step-title">📱 iPhoneで見る（おすすめ）</div>
+        <ol class="guide-steps">
+          <li>この <code>twitter-archive-viewer.html</code> ファイルをiPhoneに保存（AirDrop推奨）</li>
+          <li>Twitterアーカイブの <strong>ZIPファイル</strong> もiPhoneに保存</li>
+          <li>「ファイル」アプリでZIPを <strong>長押し → 「解凍」</strong></li>
+          <li>「ファイル」アプリで <code>twitter-archive-viewer.html</code> を長押し → <strong>「Safariで開く」</strong></li>
+          <li>Safariで開いたビューワーに解凍したZIPを読み込む</li>
+        </ol>
+        <div class="guide-note">🎉 Safariでローカルファイルとして開くと、pbs.twimg.com の画像制限がなくなり画像が表示されます</div>
+      </div>
+
+      <div class="guide-card">
+        <div class="guide-step-title">💻 Macで見る</div>
+        <ol class="guide-steps">
+          <li><code>twitter-archive-viewer.html</code> をMacに保存</li>
+          <li>ZIPをダブルクリックして展開</li>
+          <li><code>twitter-archive-viewer.html</code> をダブルクリック（Safari / Chrome で開く）</li>
+          <li>ビューワーにZIPファイルを読み込む</li>
+        </ol>
+      </div>
+
+      <div class="guide-card">
+        <div class="guide-step-title">🗂️ アーカイブにメディアが入っていない場合</div>
+        <p style="font-size:.84rem;line-height:1.7;color:var(--text);margin-bottom:10px">
+          Xの設定から <strong>「データをリクエスト」</strong> を再実行すると、メディアファイル入りのアーカイブが数日以内に届きます。
+        </p>
+        <ol class="guide-steps">
+          <li>X（Twitter）にログイン</li>
+          <li>設定 → プライバシーとセキュリティ → <strong>「Twitterのデータ」</strong></li>
+          <li>「Twitterのデータアーカイブ」をリクエスト</li>
+          <li>メールが届いたら再ダウンロード・このビューワーで開く</li>
+        </ol>
+      </div>
+
+      <div class="guide-card guide-card-dim">
+        <div class="guide-step-title">💡 このビューワーでできること</div>
+        <ul class="guide-bullets">
+          <li>ツイートのテキスト・日時・いいね数・RT数の閲覧・検索</li>
+          <li>いいね一覧・フォロワー一覧・DM履歴の閲覧</li>
+          <li>ZIPに <code>tweet_media/</code> ファイルがある場合は画像表示</li>
+          <li>ローカルで開くと外部URLの画像も表示（上記手順）</li>
+        </ul>
+      </div>
+
+    </div>`;
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+// Show guide tab in nav even before data is loaded
+document.getElementById('sidebar-nav').innerHTML = `
+  <div class="nav-item" onclick="goTab('guide');closeDrawer()">${svgInfo()} 画像の見方</div>`;
+document.getElementById('drawer-nav').innerHTML = `
+  <div class="nav-item" onclick="goTab('guide');closeDrawer()">${svgInfo()} 画像の見方</div>`;
+
+// Guide accessible from upload screen before ZIP loaded
+function showGuideBeforeLoad() {
+  document.getElementById('upload-screen').style.display = 'none';
+  const el = document.getElementById('content');
+  el.style.display = '';
+  // minimal guide without STATE
+  el.innerHTML = `
+    <div class="c-header"><h1>画像の見方</h1></div>
+    <div class="guide-wrap">
+      <div class="guide-card">
+        <div class="guide-step-title">📱 iPhoneで画像を見るには</div>
+        <ol class="guide-steps">
+          <li>この <code>twitter-archive-viewer.html</code> をiPhoneに保存（AirDrop推奨）</li>
+          <li>TwitterアーカイブのZIPもiPhoneに保存</li>
+          <li>「ファイル」アプリでZIPを <strong>長押し → 「解凍」</strong></li>
+          <li><code>twitter-archive-viewer.html</code> を長押し → <strong>「Safariで開く」</strong></li>
+          <li>開いたビューワーにZIPを読み込む</li>
+        </ol>
+        <div class="guide-note">ローカルで開くと画像の外部アクセス制限がなくなります</div>
+      </div>
+      <div style="text-align:center;margin-top:8px">
+        <button onclick="document.getElementById('upload-screen').style.display='flex';document.getElementById('content').style.display='none'"
+          style="background:none;border:1px solid var(--border);color:var(--sub);padding:10px 20px;border-radius:50px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.84rem">
+          ← 戻る
+        </button>
+      </div>
+    </div>`;
+}
+</script>
+</body>
+</html>
